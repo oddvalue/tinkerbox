@@ -3,7 +3,7 @@
 [![Latest release](https://img.shields.io/github/v/release/theharisshah/tinkerbox)](https://github.com/theharisshah/tinkerbox/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/theharisshah/tinkerbox/total)](https://github.com/theharisshah/tinkerbox/releases)
 [![License: MIT](https://img.shields.io/github/license/theharisshah/tinkerbox)](LICENSE)
-![macOS](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)
+![Platforms: macOS | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
 ![PHP 7.4+](https://img.shields.io/badge/PHP-7.4%2B-777BB4?logo=php&logoColor=white)
 ![Laravel](https://img.shields.io/badge/Laravel-ready-FF2D20?logo=laravel&logoColor=white)
 ![Electron](https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white)
@@ -118,7 +118,7 @@ Laravel Sandbox → Install).
 
 ```sh
 npm run dist:mac
-open dist/tinkerbox-0.1.0.dmg   # then drag Tinkerbox into Applications
+open dist/tinkerbox-0.1.1.dmg   # then drag Tinkerbox into Applications
 ```
 
 Local builds are ad-hoc signed (no Apple Developer ID needed), so they open normally on the Mac that built them. If
@@ -136,15 +136,15 @@ runtime. The installed app is called Tinkerbox everywhere. Regenerate the icons 
 
 ```sh
 npm run dist:linux
-sudo apt install ./dist/tinkerbox_0.1.0_amd64.deb   # Debian, Ubuntu and derivatives
+sudo apt install ./dist/tinkerbox_0.1.1_amd64.deb   # Debian, Ubuntu and derivatives
 ```
 
 The `.deb` puts the app in `/opt/Tinkerbox`, adds a Tinkerbox entry to the application menu and registers the
 `tinkerbox://` link handler. On other distributions, run the AppImage instead:
 
 ```sh
-chmod +x dist/Tinkerbox-0.1.0.AppImage
-./dist/Tinkerbox-0.1.0.AppImage
+chmod +x dist/Tinkerbox-0.1.1.AppImage
+./dist/Tinkerbox-0.1.1.AppImage
 ```
 
 AppImages need FUSE 2 (`libfuse2`, called `libfuse2t64` on Ubuntu 24.04 and later).
