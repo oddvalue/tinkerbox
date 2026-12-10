@@ -215,6 +215,17 @@ export function awsFailure(conn: SshConnection, text: string): string | null {
   return null
 }
 
+/** No running instance has the Name tag; `hostSuggestions` holds close ones (possibly none). */
+export class HostNotFoundError extends Error {
+  constructor(
+    message: string,
+    readonly hostSuggestions: string[]
+  ) {
+    super(message)
+    this.name = 'HostNotFoundError'
+  }
+}
+
 /** Name tags that contain `name` or are contained in it, ignoring case: `staging` suggests `StagingWeb01`. */
 export function closeNames(name: string, names: readonly string[], limit = 5): string[] {
   const wanted = name.toLowerCase()
@@ -290,7 +301,7 @@ export async function resolveInstance(conn: SshConnection, aws: string, vault: s
   if (ids.length === 0) {
     const similar = await similarInstanceNames(conn, aws, vault, env, signal)
     const hint = similar.length > 0 ? ` Did you mean ${similar.join(' or ')}?` : ' Use its instance id (i-…) or check the region.'
-    throw new Error(`No running EC2 instance has the Name tag ${host}.${hint}`)
+    throw new HostNotFoundError(`No running EC2 instance has the Name tag ${host}.${hint}`, similar)
   }
   if (ids.length > 1) throw new Error(`More than one running instance has the Name tag ${host} (${ids.join(', ')}). Use the instance id of the one you want.`)
   instanceCache.set(key, { id: ids[0], at: Date.now() })

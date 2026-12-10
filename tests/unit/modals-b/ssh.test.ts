@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SshConnection } from '@shared/types'
+import type { Connection, SshConnection } from '@shared/types'
 import {
   applySshName,
   emptySshForm,
@@ -7,6 +7,9 @@ import {
   sshFormFrom,
   sshHostHint,
   sshInput,
+  savedSsmServers,
+  ssmFormFromSaved,
+  ssmServerHint,
   suggestSshName,
   validateSshForm
 } from '@/components/modals/ssh/sshUtils'
@@ -102,5 +105,46 @@ describe('ssh form validation', () => {
     const conn: SshConnection = { id: 'ssh-2', type: 'ssh', createdAt: 1, ...input, name: input.name, host: input.host, path: input.path }
     expect(sshFormFrom(conn)).toMatchObject({ via: 'ssm', awsProfile: 'work', awsVault: true, runAs: 'www-data', port: '' })
     expect(Object.keys(validateSshForm({ ...form, awsProfile: '', awsRegion: 'Ireland', runAs: 'www data' })).sort()).toEqual(['awsProfile', 'awsRegion', 'runAs'])
+  })
+})
+
+describe('saved Session Manager servers', () => {
+  const staging: SshConnection = {
+    id: 'ssm-1',
+    type: 'ssh',
+    name: 'staging',
+    host: 'StagingWeb01',
+    path: '/var/www/app/current',
+    createdAt: 1,
+    lastUsedAt: 5,
+    aws: { profile: 'work', region: 'us-east-1', document: 'Shell-AsDeployUser', vault: true },
+    runAs: 'www-data',
+    phpBinary: '/usr/bin/php8.4'
+  }
+  const main: SshConnection = { ...staging, id: 'ssm-2', name: 'main', host: 'ProdWeb01', lastUsedAt: 9 }
+  const plain: Connection = { id: 'ssh-1', type: 'ssh', name: 'web', host: 'prod-web', path: '/srv', createdAt: 1, lastUsedAt: 20 }
+  const local: Connection = { id: 'local-1', type: 'local', name: 'app', path: '/code/app', createdAt: 1 }
+
+  it('lists Session Manager connections only, most recently used first, without the one being edited', () => {
+    expect(savedSsmServers([staging, plain, main, local]).map((conn) => conn.id)).toEqual(['ssm-2', 'ssm-1'])
+    expect(savedSsmServers([staging, main], 'ssm-2').map((conn) => conn.id)).toEqual(['ssm-1'])
+    expect(ssmServerHint(staging)).toBe('StagingWeb01 · work · /var/www/app/current')
+  })
+
+  it('fills the form so that Connect opens the same connection again', () => {
+    const form = ssmFormFromSaved(staging)
+    expect(form).toMatchObject({
+      via: 'ssm',
+      host: 'StagingWeb01',
+      path: '/var/www/app/current',
+      awsProfile: 'work',
+      awsRegion: 'us-east-1',
+      awsDocument: 'Shell-AsDeployUser',
+      awsVault: true,
+      runAs: 'www-data',
+      phpBinary: '/usr/bin/php8.4',
+      name: 'staging'
+    })
+    expect(sshInput(form)).toMatchObject({ host: staging.host, path: staging.path, aws: staging.aws, runAs: 'www-data', name: 'staging' })
   })
 })

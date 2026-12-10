@@ -259,7 +259,10 @@ Pick **AWS Session Manager** at the top of the same form to reach an EC2 instanc
 instead of ssh. The server needs the SSM agent, and this computer needs the AWS CLI and its Session Manager plugin.
 No SSH key or open port is involved.
 
-- Instance: an instance id (`i-…`) or the value of the instance's Name tag.
+- Instance: an instance id (`i-…`) or the value of the instance's Name tag. When no running instance has that exact
+  tag, **Test** offers the close ones (`staging` finds `StagingWeb01`); click one to use it.
+- Saved servers: the Session Manager servers you connected to before are listed in the form. Click one to fill in
+  its settings, and **Connect** opens it again.
 - AWS profile and region: from `~/.aws/config`. Tick **Use aws-vault** to get credentials with `aws-vault exec`; it
   asks for an MFA code in a dialog.
 - Session document: one that starts the shell as a given user, if your account has one. Empty uses the account's

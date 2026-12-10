@@ -1,4 +1,4 @@
-import type { SshConnection, SshHost } from '@shared/types'
+import type { Connection, SshConnection, SshHost } from '@shared/types'
 import type { SshConnectionInput } from '../../../stores/connections'
 import { isAbsoluteHostPath } from '../docker/dockerUtils'
 
@@ -74,6 +74,23 @@ export const AWS_PROFILE = /^[A-Za-z0-9_.@+=,-]{1,128}$/
 export const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d{1,2}$/
 export const SSM_DOCUMENT = /^[A-Za-z0-9_.:/-]{3,256}$/
 export const UNIX_USER = /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/
+
+/** Saved Session Manager connections for the form's list, most recently used first, without the one being edited. */
+export function savedSsmServers(list: readonly Connection[], editingId: string | null = null): SshConnection[] {
+  return list
+    .filter((conn): conn is SshConnection => conn.type === 'ssh' && conn.aws !== undefined && conn.id !== editingId)
+    .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) || b.createdAt - a.createdAt)
+}
+
+/** Second line of a saved server in the list: "StagingWeb01 · work · /var/www/app/current". */
+export function ssmServerHint(conn: SshConnection): string {
+  return [conn.host, conn.aws?.profile, conn.path].filter(Boolean).join(' · ')
+}
+
+/** The form filled from a saved Session Manager connection, so Connect opens that connection again. */
+export function ssmFormFromSaved(conn: SshConnection): SshFormState {
+  return { ...sshFormFrom(conn), via: 'ssm', port: '' }
+}
 
 function trimSlashes(path: string): string {
   return path.length > 1 ? path.replace(/\/+$/, '') : path

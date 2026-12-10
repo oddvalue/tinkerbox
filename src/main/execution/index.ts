@@ -37,6 +37,7 @@ import { PromiseCache } from './cache'
 import { normalizeConnection, resolveTargetConnection } from './connections'
 import { EnvelopeStreamFilter, parseEnvelope } from './envelope'
 import { killAllProcesses, summarizeOutput } from './process'
+import { HostNotFoundError } from './ssmTransport'
 import { transportFor, type TransportResult } from './transport'
 import type { ExecutionContext, PhpPayload } from './types'
 
@@ -494,7 +495,9 @@ export async function testConnection(ctx: ExecutionContext, connection: Connecti
     if (envelope.phpVersion) result.phpVersion = envelope.phpVersion
     return result
   } catch (err) {
-    return { ok: false, message: (err as Error).message, durationMs: elapsed() }
+    const result: ConnectionTestResult = { ok: false, message: (err as Error).message, durationMs: elapsed() }
+    if (err instanceof HostNotFoundError && err.hostSuggestions.length > 0) result.hostSuggestions = err.hostSuggestions
+    return result
   }
 }
 

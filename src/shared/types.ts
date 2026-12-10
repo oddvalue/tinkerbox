@@ -173,6 +173,8 @@ export interface ConnectionTestResult {
   phpVersion?: string
   driver?: DriverInfo | null
   durationMs: number
+  /** The server was not found by that name; these are close names the form offers to use instead. */
+  hostSuggestions?: string[]
 }
 
 // ---------------------------------------------------------------------------

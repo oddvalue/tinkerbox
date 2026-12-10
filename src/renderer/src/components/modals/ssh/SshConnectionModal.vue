@@ -21,6 +21,9 @@ import {
   sshFormFrom,
   sshHostHint,
   sshInput,
+  savedSsmServers,
+  ssmFormFromSaved,
+  ssmServerHint,
   validateSshForm,
   type SshFormErrors,
   type SshFormState,
@@ -60,6 +63,10 @@ const testResult = shallowRef<ConnectionTestResult | null>(null)
 
 const picked = computed(() => findSshHost(hosts.value, form.value.host))
 const ssm = computed(() => form.value.via === 'ssm')
+// Saved Session Manager servers to start a new connection from (not offered while editing one).
+const savedServers = computed(() => (editing ? [] : savedSsmServers(connections.connections, null)))
+const isPickedSaved = (conn: SshConnection): boolean =>
+  form.value.host === conn.host && form.value.path === conn.path && form.value.awsProfile === (conn.aws?.profile ?? '')
 const viaOptions: { value: SshVia; label: string }[] = [
   { value: 'ssh', label: 'SSH' },
   { value: 'ssm', label: 'AWS Session Manager' }
@@ -101,6 +108,18 @@ watch(
 
 function pick(host: SshHost): void {
   form.value = { ...form.value, host: host.alias }
+}
+
+/** Fill the form from a saved server; Connect then opens that connection again (same host and path). */
+function pickSaved(conn: SshConnection): void {
+  // Keep the saved name: the host/path watcher would otherwise replace it with a suggestion.
+  suggestedName = null
+  form.value = ssmFormFromSaved(conn)
+}
+
+/** Use a name the failed test suggested ("Did you mean StagingWeb01?"). */
+function useSuggestion(host: string): void {
+  form.value = { ...form.value, host }
 }
 
 function validate(): boolean {
@@ -179,6 +198,27 @@ onMounted(() => void loadHosts())
             Opens a shell with <span class="font-mono">aws ssm start-session</span>. Needs the AWS CLI and its Session Manager plugin on this
             computer, and the SSM agent on the instance. No SSH key or open port.
           </p>
+          <template v-if="savedServers.length > 0">
+            <h3 class="text-xs font-semibold text-muted">Saved Session Manager servers</h3>
+            <ul class="max-h-[160px] overflow-y-auto rounded-xl border border-line" role="listbox" aria-label="Saved Session Manager servers" data-testid="ssm-saved">
+              <li v-for="conn in savedServers" :key="conn.id" class="border-t border-line/70 first:border-t-0">
+                <button
+                  type="button"
+                  role="option"
+                  :aria-selected="isPickedSaved(conn)"
+                  :class="['flex w-full items-center gap-3 px-3 py-2 text-left transition-colors', isPickedSaved(conn) ? 'bg-accent-soft' : 'hover:bg-hover']"
+                  @click="pickSaved(conn)"
+                >
+                  <Server :size="15" class="shrink-0 text-muted" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-[13px] font-semibold text-fg">{{ conn.name }}</span>
+                    <span class="mt-0.5 block truncate font-mono text-[11px] text-muted">{{ ssmServerHint(conn) }}</span>
+                  </span>
+                  <Check v-if="isPickedSaved(conn)" :size="15" class="shrink-0 text-accent" aria-label="Selected" />
+                </button>
+              </li>
+            </ul>
+          </template>
           <div class="grid grid-cols-2 gap-3" data-testid="ssh-aws">
             <div>
               <label class="mb-1.5 block text-xs font-semibold text-muted">AWS profile <span class="font-normal">(optional)</span></label>
@@ -277,6 +317,18 @@ onMounted(() => void loadHosts())
           <span v-if="testResult.durationMs > 0" class="shrink-0 font-mono text-muted">{{ formatDuration(testResult.durationMs) }}</span>
         </template>
         <span v-if="testing" class="text-muted">Connecting to the server…</span>
+      </div>
+      <div v-if="testResult?.hostSuggestions?.length" class="-mt-2 flex flex-wrap items-center gap-1.5 text-xs" data-testid="ssh-suggestions">
+        <span class="text-muted">Use instead:</span>
+        <button
+          v-for="name in testResult.hostSuggestions"
+          :key="name"
+          type="button"
+          class="rounded-md border border-line bg-app-alt px-2 py-0.5 font-mono text-[11px] text-fg hover:bg-hover"
+          @click="useSuggestion(name)"
+        >
+          {{ name }}
+        </button>
       </div>
       <p v-if="saveError" class="text-xs text-danger">{{ saveError }}</p>
     </form>

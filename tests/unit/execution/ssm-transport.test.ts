@@ -11,6 +11,7 @@ import type { SshConnection } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
 import { runCode, testConnection } from '../../../src/main/execution'
 import {
+  HostNotFoundError,
   SsmSessionOutput,
   awsCommand,
   awsFailure,
@@ -20,7 +21,8 @@ import {
   ssmBootstrap,
   startSessionArgs
 } from '../../../src/main/execution/ssmTransport'
-import { transportFor } from '../../../src/main/execution/transport'
+import { registerTransport, transportFor } from '../../../src/main/execution/transport'
+import { ssmTransport } from '../../../src/main/execution/ssmTransport'
 import type { TransportRequest } from '../../../src/main/execution/transport'
 import { cleanupTempDirs, fakeContext, makeTempDir, repoRoot, runOptions, runRequest } from './helpers'
 
@@ -261,10 +263,26 @@ describe.skipIf(process.platform === 'win32')('ssm transport with a fake AWS CLI
       )
     })
     await withEnv({ FAKE_INSTANCES: '', FAKE_NAMES: 'ProdWeb01\tStagingWeb01\nWeb server staging' }, async () => {
-      await expect(resolveInstance({ ...conn, host: 'staging' }, aws, null, process.env)).rejects.toThrow(
-        'No running EC2 instance has the Name tag staging. Did you mean StagingWeb01 or Web server staging?'
-      )
+      const miss = await resolveInstance({ ...conn, host: 'staging' }, aws, null, process.env).catch((err: unknown) => err)
+      expect(miss).toBeInstanceOf(HostNotFoundError)
+      expect((miss as HostNotFoundError).message).toBe('No running EC2 instance has the Name tag staging. Did you mean StagingWeb01 or Web server staging?')
+      expect((miss as HostNotFoundError).hostSuggestions).toEqual(['StagingWeb01', 'Web server staging'])
     })
+  })
+
+  it('passes the suggestions to the connection test, for the form to offer', async () => {
+    registerTransport(transport)
+    try {
+      const conn = ssmConnection({ id: 'ssm-miss', host: 'staging', aws: { region: 'eu-west-2' } })
+      const ctx = fakeContext({ resourcesPath: repoRoot, connections: { [conn.id]: conn } })
+      const result = await withEnv({ FAKE_INSTANCES: '', FAKE_NAMES: 'StagingWeb01' }, () => testConnection(ctx, conn))
+      expect(result.ok).toBe(false)
+      expect(result.hostSuggestions).toEqual(['StagingWeb01'])
+      const none = await withEnv({ FAKE_INSTANCES: '', FAKE_NAMES: 'ProdWeb01' }, () => testConnection(ctx, { ...conn, host: 'other' }))
+      expect(none.hostSuggestions).toBeUndefined()
+    } finally {
+      registerTransport(ssmTransport)
+    }
   })
 
   it('ends the session and PHP when a run times out', async () => {
