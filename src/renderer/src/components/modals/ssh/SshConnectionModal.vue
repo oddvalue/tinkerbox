@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { Check, CircleCheck, PlugZap, RotateCw, Server, TriangleAlert } from 'lucide-vue-next'
+import { Check, CircleCheck, ClipboardPaste, Copy, PlugZap, RotateCw, Server, TriangleAlert } from 'lucide-vue-next'
 import type { ConnectionTestResult, SshConnection, SshHost } from '@shared/types'
 import { api } from '../../../api'
 import { isSshConnection, useConnectionsStore } from '../../../stores/connections'
@@ -14,9 +14,12 @@ import SegmentedControl from '../../common/SegmentedControl.vue'
 import Spinner from '../../common/Spinner.vue'
 import TextInput from '../../common/TextInput.vue'
 import Toggle from '../../common/Toggle.vue'
+import { copyText } from '../../output/actions'
 import {
   applySshName,
   emptySshForm,
+  parseSshConfigText,
+  sshConfigText,
   findSshHost,
   sshFormFrom,
   sshHostHint,
@@ -117,6 +120,41 @@ function pickSaved(conn: SshConnection): void {
   form.value = ssmFormFromSaved(conn)
 }
 
+// Paste config: a text box that fills the form from a server config block (sshConfigText).
+const pasteOpen = ref(false)
+const pasteText = ref('')
+const pasteError = ref<string | null>(null)
+
+function togglePaste(): void {
+  pasteOpen.value = !pasteOpen.value
+  pasteText.value = ''
+  pasteError.value = null
+}
+
+watch(pasteText, (value) => {
+  if (!value.trim()) {
+    pasteError.value = null
+    return
+  }
+  const parsed = parseSshConfigText(value, form.value)
+  if ('error' in parsed) {
+    pasteError.value = parsed.error
+    return
+  }
+  // Keep the config's name: the host/path watcher would otherwise replace it with a suggestion.
+  suggestedName = null
+  form.value = parsed.form
+  pasteOpen.value = false
+  pasteText.value = ''
+  pasteError.value = null
+})
+
+/** Copy the form as a server config block, to share or keep in a password manager. */
+function copyConfig(): void {
+  if (!validate()) return
+  void copyText(sshConfigText(form.value), 'Server config copied to the clipboard.')
+}
+
 /** Use a name the failed test suggested ("Did you mean StagingWeb01?"). */
 function useSuggestion(host: string): void {
   form.value = { ...form.value, host }
@@ -171,8 +209,22 @@ onMounted(() => void loadHosts())
 <template>
   <Modal :title="editing ? 'Edit SSH Connection' : 'Open SSH Server'" size="md" initial-focus="[data-ssh-host]" @close="emit('close')">
     <form class="flex flex-col gap-4" @submit.prevent="submit">
-      <div data-testid="ssh-via">
-        <SegmentedControl v-model="form.via" :options="viaOptions" block />
+      <div class="flex items-center gap-2" data-testid="ssh-via">
+        <SegmentedControl v-model="form.via" :options="viaOptions" block class="flex-1" />
+        <IconButton :icon="ClipboardPaste" label="Paste config" size="sm" data-testid="ssh-paste" @click="togglePaste" />
+        <IconButton :icon="Copy" label="Copy config" size="sm" data-testid="ssh-copy" @click="copyConfig" />
+      </div>
+      <div v-if="pasteOpen" class="space-y-1.5" data-testid="ssh-paste-box">
+        <textarea
+          v-model="pasteText"
+          rows="6"
+          spellcheck="false"
+          placeholder='Paste a server config: { "kind": "tinkerbox-server", … }'
+          aria-label="Server config"
+          class="selectable w-full resize-y rounded-lg border border-line bg-app-alt px-3 py-2 font-mono text-xs text-fg outline-none focus:border-accent"
+        />
+        <p v-if="pasteError" class="text-xs text-danger">{{ pasteError }}</p>
+        <p v-else class="text-xs text-muted">The form fills in as soon as the config is complete. Copy config does the reverse.</p>
       </div>
 
       <!-- Host -->

@@ -6,6 +6,8 @@ import {
   findSshHost,
   sshFormFrom,
   sshHostHint,
+  parseSshConfigText,
+  sshConfigText,
   sshInput,
   savedSsmServers,
   ssmFormFromSaved,
@@ -146,5 +148,60 @@ describe('saved Session Manager servers', () => {
       name: 'staging'
     })
     expect(sshInput(form)).toMatchObject({ host: staging.host, path: staging.path, aws: staging.aws, runAs: 'www-data', name: 'staging' })
+  })
+})
+
+describe('server text config', () => {
+  const staging = {
+    ...emptySshForm(),
+    via: 'ssm' as const,
+    host: 'StagingWeb01',
+    path: '/var/www/app/current',
+    name: 'staging',
+    awsProfile: 'work',
+    awsRegion: 'us-east-1',
+    awsDocument: 'Shell-AsDeployUser',
+    awsVault: true,
+    runAs: 'www-data',
+    hostPath: '/Users/me/app'
+  }
+
+  it('writes only what is set, without the local folder', () => {
+    expect(JSON.parse(sshConfigText(staging))).toEqual({
+      kind: 'tinkerbox-server',
+      version: 1,
+      name: 'staging',
+      via: 'ssm',
+      host: 'StagingWeb01',
+      path: '/var/www/app/current',
+      aws: { profile: 'work', region: 'us-east-1', document: 'Shell-AsDeployUser', vault: true },
+      runAs: 'www-data'
+    })
+    const ssh = JSON.parse(sshConfigText({ ...emptySshForm(), host: 'deploy@web-1', port: '2222', path: '/srv', production: true }))
+    expect(ssh).toEqual({ kind: 'tinkerbox-server', version: 1, name: 'web-1 srv', via: 'ssh', host: 'deploy@web-1', port: 2222, path: '/srv', production: true })
+  })
+
+  it('reads back what it wrote, also inside a code fence, and keeps the local folder of the form', () => {
+    const current = { ...emptySshForm(), hostPath: '/Users/me/checkout' }
+    const parsed = parseSshConfigText(sshConfigText(staging), current)
+    expect(parsed).toEqual({ form: { ...staging, hostPath: '/Users/me/checkout' } })
+    const fenced = parseSshConfigText('```json\n' + sshConfigText(staging) + '\n```\n')
+    expect('form' in fenced && fenced.form.host).toBe('StagingWeb01')
+  })
+
+  it('explains what is wrong with a pasted block', () => {
+    const error = (pasted: string): string => {
+      const result = parseSshConfigText(pasted)
+      return 'error' in result ? result.error : ''
+    }
+    expect(error('')).toMatch(/Paste a server config/)
+    expect(error('host: web-1')).toMatch(/JSON block/)
+    expect(error('[1]')).toMatch(/JSON object/)
+    expect(error('{"host": "web-1"}')).toMatch(/"kind" should be "tinkerbox-server"/)
+    expect(error('{"kind": "tinkerbox-server", "version": 2, "host": "web-1"}')).toMatch(/newer version of Tinkerbox/)
+    expect(error('{"kind": "tinkerbox-server", "via": "ssm", "host": "web-1", "aws": {"region": "Ireland"}}')).toBe(
+      '"aws.region" in the config: Use a region such as us-east-1.'
+    )
+    expect(error('{"kind": "tinkerbox-server", "host": "-oProxyCommand=x"}')).toMatch(/^"host" in the config/)
   })
 })

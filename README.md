@@ -263,6 +263,23 @@ No SSH key or open port is involved.
   tag, **Test** offers the close ones (`staging` finds `StagingWeb01`); click one to use it.
 - Saved servers: the Session Manager servers you connected to before are listed in the form. Click one to fill in
   its settings, and **Connect** opens it again.
+
+**Copy config** and **Paste config**, next to the SSH / Session Manager switch, turn a server's settings into a small
+JSON block and back, for sharing them in a password manager note or a wiki. The block holds no credentials, and the
+local folder is left out:
+
+```json
+{
+  "kind": "tinkerbox-server",
+  "version": 1,
+  "name": "staging",
+  "via": "ssm",
+  "host": "StagingWeb01",
+  "path": "/var/www/app/current",
+  "aws": { "profile": "work", "region": "us-east-1", "vault": true },
+  "runAs": "www-data"
+}
+```
 - AWS profile and region: from `~/.aws/config`. Tick **Use aws-vault** to get credentials with `aws-vault exec`; it
   asks for an MFA code in a dialog.
 - Session document: one that starts the shell as a given user, if your account has one. Empty uses the account's

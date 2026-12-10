@@ -176,3 +176,83 @@ export function sshInput(form: SshFormState): SshConnectionInput {
     runAs: ssm ? form.runAs.trim() : ''
   }
 }
+
+/**
+ * Text config: a server connection as a small JSON block that can be pasted into the form, for sharing a server's
+ * settings (in a password manager note, a wiki). `kind` marks it as ours; `version` lets the format change later.
+ * The local folder is left out: it only makes sense on one machine.
+ */
+export const SERVER_CONFIG_KIND = 'tinkerbox-server'
+const SERVER_CONFIG_VERSION = 1
+
+export function sshConfigText(form: SshFormState): string {
+  const input = sshInput(form)
+  const ssm = form.via === 'ssm'
+  const config: Record<string, unknown> = { kind: SERVER_CONFIG_KIND, version: SERVER_CONFIG_VERSION, name: input.name, via: form.via, host: input.host }
+  if (!ssm && input.port) config.port = input.port
+  config.path = input.path
+  if (input.phpBinary) config.phpBinary = input.phpBinary
+  if (ssm) {
+    const aws = Object.fromEntries(Object.entries(input.aws ?? {}).filter(([, value]) => value !== '' && value !== false))
+    if (Object.keys(aws).length > 0) config.aws = aws
+    if (input.runAs) config.runAs = input.runAs
+  }
+  if (input.production) config.production = true
+  return JSON.stringify(config, null, 2)
+}
+
+/** The config key for a form field, for error messages about a pasted config. */
+const CONFIG_KEYS: Partial<Record<keyof SshFormState, string>> = {
+  awsProfile: 'aws.profile',
+  awsRegion: 'aws.region',
+  awsDocument: 'aws.document'
+}
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '')
+
+/**
+ * Read a pasted text config into the form (keeping `current`'s local folder). Accepts the block on its own or inside
+ * a ``` fence. Returns the first problem as `error` when it is not a config or a field is invalid.
+ */
+export function parseSshConfigText(pasted: string, current: SshFormState = emptySshForm()): { form: SshFormState } | { error: string } {
+  const body = pasted
+    .trim()
+    .replace(/^```[\w-]*\s*\n?/, '')
+    .replace(/\n?```$/, '')
+    .trim()
+  if (!body) return { error: 'Paste a server config.' }
+  let raw: unknown
+  try {
+    raw = JSON.parse(body)
+  } catch {
+    return { error: 'That is not a server config: it should be a JSON block starting with {.' }
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { error: 'That is not a server config: it should be a JSON object.' }
+  const config = raw as Record<string, unknown>
+  if (config.kind !== SERVER_CONFIG_KIND) return { error: `That is not a server config: "kind" should be "${SERVER_CONFIG_KIND}".` }
+  if (typeof config.version === 'number' && config.version > SERVER_CONFIG_VERSION) {
+    return { error: 'This config was made by a newer version of Tinkerbox. Update Tinkerbox to read it.' }
+  }
+  const aws = typeof config.aws === 'object' && config.aws !== null ? (config.aws as Record<string, unknown>) : null
+  const via: SshVia = config.via === 'ssm' || config.via === 'ssh' ? config.via : aws ? 'ssm' : 'ssh'
+  const form: SshFormState = {
+    ...emptySshForm(),
+    via,
+    host: text(config.host),
+    port: via === 'ssh' ? text(config.port) : '',
+    path: text(config.path),
+    phpBinary: text(config.phpBinary),
+    name: text(config.name),
+    production: config.production === true,
+    hostPath: current.hostPath,
+    awsProfile: via === 'ssm' ? text(aws?.profile) : '',
+    awsRegion: via === 'ssm' ? text(aws?.region) : '',
+    awsDocument: via === 'ssm' ? text(aws?.document) : '',
+    awsVault: via === 'ssm' && aws?.vault === true,
+    runAs: via === 'ssm' ? text(config.runAs) : ''
+  }
+  const errors = validateSshForm(form)
+  const first = Object.entries(errors)[0] as [keyof SshFormState, string] | undefined
+  if (first) return { error: `"${CONFIG_KEYS[first[0]] ?? first[0]}" in the config: ${first[1]}` }
+  return { form }
+}
