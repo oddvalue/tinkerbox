@@ -14,6 +14,7 @@ import {
   SsmSessionOutput,
   awsCommand,
   awsFailure,
+  closeNames,
   createSsmTransport,
   resolveInstance,
   ssmBootstrap,
@@ -114,6 +115,15 @@ describe('AWS CLI arguments', () => {
   })
 })
 
+describe('closeNames', () => {
+  it('finds Name tags that contain the text, or that it contains, ignoring case', () => {
+    expect(closeNames('staging', ['ProdWeb01', 'StagingWeb01', 'ProdWorker01', 'staging-old'])).toEqual(['staging-old', 'StagingWeb01'])
+    expect(closeNames('prodweb01-blue', ['ProdWeb01', 'ProdWorker01'])).toEqual(['ProdWeb01'])
+    expect(closeNames('nothing', ['ProdWeb01'])).toEqual([])
+    expect(closeNames('web', ['web-1', 'web-2', 'web-3', 'web-4', 'web-5', 'web-6', 'web-1'])).toHaveLength(5)
+  })
+})
+
 describe('awsFailure', () => {
   const conn = ssmConnection({ host: 'StagingWeb01', aws: { profile: 'work' } })
   it('explains the usual AWS errors', () => {
@@ -132,6 +142,9 @@ function fakeAws(dir: string): string {
     path,
     `#!/bin/sh
 echo "$*" >> "${dir}/calls"
+case "$*" in
+  *Tags*) printf '%s\\n' "$FAKE_NAMES"; exit 0 ;;
+esac
 case "$1 $2" in
   "ec2 describe-instances") printf '%s\\n' "$FAKE_INSTANCES"; exit 0 ;;
   "ssm terminate-session") exit 0 ;;
@@ -242,8 +255,15 @@ describe.skipIf(process.platform === 'win32')('ssm transport with a fake AWS CLI
     await withEnv({ FAKE_INSTANCES: 'i-0aaaaaaaaaaaaaaaa\ti-0bbbbbbbbbbbbbbbb' }, async () => {
       await expect(resolveInstance({ ...conn, host: 'Web' }, aws, null, process.env)).rejects.toThrow(/More than one running instance/)
     })
-    await withEnv({ FAKE_INSTANCES: '' }, async () => {
-      await expect(resolveInstance({ ...conn, host: 'Gone' }, aws, null, process.env)).rejects.toThrow(/No running EC2 instance has the Name tag Gone/)
+    await withEnv({ FAKE_INSTANCES: '', FAKE_NAMES: 'ProdWeb01\tProdWorker01' }, async () => {
+      await expect(resolveInstance({ ...conn, host: 'Gone' }, aws, null, process.env)).rejects.toThrow(
+        'No running EC2 instance has the Name tag Gone. Use its instance id (i-…) or check the region.'
+      )
+    })
+    await withEnv({ FAKE_INSTANCES: '', FAKE_NAMES: 'ProdWeb01\tStagingWeb01\nWeb server staging' }, async () => {
+      await expect(resolveInstance({ ...conn, host: 'staging' }, aws, null, process.env)).rejects.toThrow(
+        'No running EC2 instance has the Name tag staging. Did you mean StagingWeb01 or Web server staging?'
+      )
     })
   })
 

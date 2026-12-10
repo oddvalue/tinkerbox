@@ -215,6 +215,46 @@ export function awsFailure(conn: SshConnection, text: string): string | null {
   return null
 }
 
+/** Name tags that contain `name` or are contained in it, ignoring case: `staging` suggests `StagingWeb01`. */
+export function closeNames(name: string, names: readonly string[], limit = 5): string[] {
+  const wanted = name.toLowerCase()
+  const close = names.filter((candidate) => {
+    const lower = candidate.toLowerCase()
+    return lower !== '' && (lower.includes(wanted) || wanted.includes(lower))
+  })
+  return [...new Set(close)].sort((a, b) => a.length - b.length || a.localeCompare(b)).slice(0, limit)
+}
+
+/**
+ * After a miss: the Name tags of running instances close to `conn.host`, for a "did you mean" hint. Empty when there
+ * are none or the list cannot be read (the miss is reported either way).
+ */
+async function similarInstanceNames(conn: SshConnection, aws: string, vault: string | null, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<string[]> {
+  const list = awsCommand(
+    conn,
+    aws,
+    [
+      'ec2',
+      'describe-instances',
+      '--filters',
+      'Name=instance-state-name,Values=running',
+      '--query',
+      "Reservations[].Instances[].Tags[?Key=='Name'].Value[]",
+      '--output',
+      'text'
+    ],
+    vault
+  )
+  try {
+    const result = await runCapture(list.command, list.args, { env, signal, timeoutMs: 60_000, allowFailure: true, label: 'aws' })
+    if (result.exitCode !== 0) return []
+    // Text output separates values with tabs and lines; a Name tag may contain spaces.
+    return closeNames(conn.host, result.stdout.split(/[\t\r\n]+/).map((value) => value.trim()))
+  } catch {
+    return []
+  }
+}
+
 const instanceCache = new Map<string, { id: string; at: number }>()
 const INSTANCE_TTL_MS = 10 * 60 * 1000
 
@@ -247,7 +287,11 @@ export async function resolveInstance(conn: SshConnection, aws: string, vault: s
     throw new Error(awsFailure(conn, text) ?? `Could not look up the instance named ${host}: ${summarizeOutput(text, 300) || 'no output'}`)
   }
   const ids = result.stdout.split(/\s+/).filter((word) => INSTANCE_ID.test(word))
-  if (ids.length === 0) throw new Error(`No running EC2 instance has the Name tag ${host}. Use its instance id (i-…) or check the region.`)
+  if (ids.length === 0) {
+    const similar = await similarInstanceNames(conn, aws, vault, env, signal)
+    const hint = similar.length > 0 ? ` Did you mean ${similar.join(' or ')}?` : ' Use its instance id (i-…) or check the region.'
+    throw new Error(`No running EC2 instance has the Name tag ${host}.${hint}`)
+  }
   if (ids.length > 1) throw new Error(`More than one running instance has the Name tag ${host} (${ids.join(', ')}). Use the instance id of the one you want.`)
   instanceCache.set(key, { id: ids[0], at: Date.now() })
   return ids[0]
