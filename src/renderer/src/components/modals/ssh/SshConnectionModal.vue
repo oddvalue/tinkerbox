@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { Check, CircleCheck, ClipboardPaste, Copy, PlugZap, RotateCw, Server, TriangleAlert } from 'lucide-vue-next'
+import { Check, CircleCheck, ClipboardPaste, Copy, PlugZap, RotateCw, Server, Trash2, TriangleAlert } from 'lucide-vue-next'
 import type { ConnectionTestResult, SshConnection, SshHost } from '@shared/types'
 import { api } from '../../../api'
 import { isSshConnection, useConnectionsStore } from '../../../stores/connections'
 import { useEnvironmentStore } from '../../../stores/environment'
 import { useTabsStore } from '../../../stores/tabs'
+import { useUiStore } from '../../../stores/ui'
 import { formatDuration } from '../../../utils/format'
 import Button from '../../common/Button.vue'
 import IconButton from '../../common/IconButton.vue'
@@ -46,6 +47,7 @@ const emit = defineEmits<{ close: [result?: unknown] }>()
 const connections = useConnectionsStore()
 const environment = useEnvironmentStore()
 const tabs = useTabsStore()
+const ui = useUiStore()
 
 const stored = connections.byId(props.connectionId)
 const editing: SshConnection | null = isSshConnection(stored) ? stored : null
@@ -155,6 +157,33 @@ function copyConfig(): void {
   void copyText(sshConfigText(form.value), 'Server config copied to the clipboard.')
 }
 
+const savedError = ref<string | null>(null)
+
+/**
+ * Delete a saved server after asking. Refused while open tabs use it: their runs would fail with "no longer
+ * available", and switching them to another project silently could run their code somewhere unexpected.
+ */
+async function deleteSaved(conn: SshConnection): Promise<void> {
+  savedError.value = null
+  const using = tabs.tabs.filter((tab) => tab.connectionId === conn.id).length
+  if (using > 0) {
+    savedError.value = `${using === 1 ? 'A tab uses' : `${using} tabs use`} ${conn.name}. Close ${using === 1 ? 'it' : 'them'} first, then delete the server.`
+    return
+  }
+  const ok = await ui.confirm({
+    title: `Delete ${conn.name}?`,
+    message: `The saved server ${ssmServerHint(conn)} is removed from Tinkerbox. Copy its config first if you want to keep its settings.`,
+    confirmLabel: 'Delete',
+    danger: true
+  })
+  if (!ok) return
+  try {
+    await connections.remove(conn.id)
+  } catch (err) {
+    savedError.value = api.errorText(err)
+  }
+}
+
 /** Use a name the failed test suggested ("Did you mean StagingWeb01?"). */
 function useSuggestion(host: string): void {
   form.value = { ...form.value, host }
@@ -253,12 +282,16 @@ onMounted(() => void loadHosts())
           <template v-if="savedServers.length > 0">
             <h3 class="text-xs font-semibold text-muted">Saved Session Manager servers</h3>
             <ul class="max-h-[160px] overflow-y-auto rounded-xl border border-line" role="listbox" aria-label="Saved Session Manager servers" data-testid="ssm-saved">
-              <li v-for="conn in savedServers" :key="conn.id" class="border-t border-line/70 first:border-t-0">
+              <li
+                v-for="conn in savedServers"
+                :key="conn.id"
+                :class="['flex items-center border-t border-line/70 pr-2 transition-colors first:border-t-0', isPickedSaved(conn) ? 'bg-accent-soft' : 'hover:bg-hover']"
+              >
                 <button
                   type="button"
                   role="option"
                   :aria-selected="isPickedSaved(conn)"
-                  :class="['flex w-full items-center gap-3 px-3 py-2 text-left transition-colors', isPickedSaved(conn) ? 'bg-accent-soft' : 'hover:bg-hover']"
+                  class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left"
                   @click="pickSaved(conn)"
                 >
                   <Server :size="15" class="shrink-0 text-muted" />
@@ -268,8 +301,10 @@ onMounted(() => void loadHosts())
                   </span>
                   <Check v-if="isPickedSaved(conn)" :size="15" class="shrink-0 text-accent" aria-label="Selected" />
                 </button>
+                <IconButton :icon="Trash2" :label="`Delete ${conn.name}`" size="xs" data-testid="ssm-saved-delete" @click="deleteSaved(conn)" />
               </li>
             </ul>
+            <p v-if="savedError" class="text-xs text-danger" data-testid="ssm-saved-error">{{ savedError }}</p>
           </template>
           <div class="grid grid-cols-2 gap-3" data-testid="ssh-aws">
             <div>

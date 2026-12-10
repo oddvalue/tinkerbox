@@ -262,7 +262,7 @@ No SSH key or open port is involved.
 - Instance: an instance id (`i-…`) or the value of the instance's Name tag. When no running instance has that exact
   tag, **Test** offers the close ones (`staging` finds `StagingWeb01`); click one to use it.
 - Saved servers: the Session Manager servers you connected to before are listed in the form. Click one to fill in
-  its settings, and **Connect** opens it again.
+  its settings, and **Connect** opens it again. The bin icon deletes one, after asking; close its tabs first.
 
 **Copy config** and **Paste config**, next to the SSH / Session Manager switch, turn a server's settings into a small
 JSON block and back, for sharing them in a password manager note or a wiki. The block holds no credentials, and the
