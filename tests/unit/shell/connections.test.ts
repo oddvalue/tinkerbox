@@ -145,6 +145,28 @@ describe('ConnectionsStore persistence & validation', () => {
     expect(() => sanitizeConnection(null)).toThrow(TypeError)
   })
 
+  it('keeps the Session Manager settings of an SSH connection and drops the port', () => {
+    const conn = sanitizeConnection({
+      type: 'ssh',
+      host: 'StagingWeb01',
+      port: 2222,
+      path: '/var/www/app/current',
+      aws: { profile: ' work ', region: 'us-east-1', document: 'Shell-AsDeployUser', vault: true, extra: 'x' },
+      runAs: 'www-data'
+    })
+    expect(conn).toMatchObject({ host: 'StagingWeb01', aws: { profile: 'work', region: 'us-east-1', document: 'Shell-AsDeployUser', vault: true }, runAs: 'www-data' })
+    expect(conn).not.toHaveProperty('port')
+    expect(conn).not.toHaveProperty('aws.extra')
+    // runAs only applies to Session Manager connections.
+    expect(sanitizeConnection({ type: 'ssh', host: 'prod-web', path: '', runAs: 'www-data' })).not.toHaveProperty('runAs')
+    const bad = (aws: Record<string, unknown>, runAs = '') => () => sanitizeConnection({ type: 'ssh', host: 'i-0123456789abcdef0', path: '', aws, runAs })
+    expect(bad({ region: 'Ireland' })).toThrow(/region/)
+    expect(bad({ profile: 'work; rm -rf /' })).toThrow(/profile/)
+    expect(bad({ document: '--help me' })).toThrow(/document/)
+    expect(bad({ vault: true })).toThrow(/aws-vault needs an AWS profile/)
+    expect(bad({}, 'www data')).toThrow(/Run as/)
+  })
+
   it('drops invalid / unsupported entries on load instead of failing', () => {
     const file = join(tmp.make(), 'connections.json')
     writeFileSync(

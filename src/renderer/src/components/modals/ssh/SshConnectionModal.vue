@@ -10,6 +10,7 @@ import { formatDuration } from '../../../utils/format'
 import Button from '../../common/Button.vue'
 import IconButton from '../../common/IconButton.vue'
 import Modal from '../../common/Modal.vue'
+import SegmentedControl from '../../common/SegmentedControl.vue'
 import Spinner from '../../common/Spinner.vue'
 import TextInput from '../../common/TextInput.vue'
 import Toggle from '../../common/Toggle.vue'
@@ -22,13 +23,15 @@ import {
   sshInput,
   validateSshForm,
   type SshFormErrors,
-  type SshFormState
+  type SshFormState,
+  type SshVia
 } from './sshUtils'
 
 /**
  * SSH connection form: a host (an alias from ~/.ssh/config or user@host), optional port, the project path on the
  * server, the PHP binary there, an optional local checkout and the production flag. Login goes through the system
- * ssh client with BatchMode, so keys and the agent must work without a password prompt.
+ * ssh client with BatchMode, so keys and the agent must work without a password prompt. "AWS Session Manager" reaches
+ * an EC2 instance through `aws ssm start-session` instead, with an AWS profile (optionally through aws-vault).
  * New connections open in a tab on Connect; `connectionId` edits a stored one.
  */
 const props = defineProps<{ connectionId?: string }>()
@@ -56,6 +59,11 @@ const testing = ref(false)
 const testResult = shallowRef<ConnectionTestResult | null>(null)
 
 const picked = computed(() => findSshHost(hosts.value, form.value.host))
+const ssm = computed(() => form.value.via === 'ssm')
+const viaOptions: { value: SshVia; label: string }[] = [
+  { value: 'ssh', label: 'SSH' },
+  { value: 'ssm', label: 'AWS Session Manager' }
+]
 
 async function loadHosts(): Promise<void> {
   hostsLoading.value = true
@@ -144,25 +152,65 @@ onMounted(() => void loadHosts())
 <template>
   <Modal :title="editing ? 'Edit SSH Connection' : 'Open SSH Server'" size="md" initial-focus="[data-ssh-host]" @close="emit('close')">
     <form class="flex flex-col gap-4" @submit.prevent="submit">
+      <div data-testid="ssh-via">
+        <SegmentedControl v-model="form.via" :options="viaOptions" block />
+      </div>
+
       <!-- Host -->
       <section class="space-y-2">
-        <div class="grid grid-cols-[1fr_96px] gap-3">
+        <div :class="['grid gap-3', ssm ? 'grid-cols-1' : 'grid-cols-[1fr_96px]']">
           <div data-ssh-host>
-            <label class="mb-1.5 block text-xs font-semibold text-muted">Host</label>
-            <TextInput v-model="form.host" monospace placeholder="Alias, host or user@host" :error="errors.host" @enter="submit" />
+            <label class="mb-1.5 block text-xs font-semibold text-muted">{{ ssm ? 'Instance' : 'Host' }}</label>
+            <TextInput
+              v-model="form.host"
+              monospace
+              :placeholder="ssm ? 'Instance id (i-…) or Name tag' : 'Alias, host or user@host'"
+              :error="errors.host"
+              @enter="submit"
+            />
           </div>
-          <div>
+          <div v-if="!ssm">
             <label class="mb-1.5 block text-xs font-semibold text-muted">Port <span class="font-normal">(optional)</span></label>
             <TextInput v-model="form.port" monospace placeholder="22" :error="errors.port" @enter="submit" />
           </div>
         </div>
-        <p class="text-xs text-muted">
+        <template v-if="ssm">
+          <p class="text-xs text-muted">
+            Opens a shell with <span class="font-mono">aws ssm start-session</span>. Needs the AWS CLI and its Session Manager plugin on this
+            computer, and the SSM agent on the instance. No SSH key or open port.
+          </p>
+          <div class="grid grid-cols-2 gap-3" data-testid="ssh-aws">
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold text-muted">AWS profile <span class="font-normal">(optional)</span></label>
+              <TextInput v-model="form.awsProfile" monospace placeholder="default" :error="errors.awsProfile" @enter="submit" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold text-muted">Region <span class="font-normal">(optional)</span></label>
+              <TextInput v-model="form.awsRegion" monospace placeholder="From the profile" :error="errors.awsRegion" @enter="submit" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold text-muted">Session document <span class="font-normal">(optional)</span></label>
+              <TextInput v-model="form.awsDocument" monospace placeholder="Account default" :error="errors.awsDocument" @enter="submit" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold text-muted">Run PHP as <span class="font-normal">(optional)</span></label>
+              <TextInput v-model="form.runAs" monospace placeholder="Session user" :error="errors.runAs" @enter="submit" />
+            </div>
+          </div>
+          <Toggle
+            v-model="form.awsVault"
+            label="Use aws-vault"
+            description="Gets credentials with aws-vault exec and the profile above. An MFA code is asked for in a dialog."
+          />
+        </template>
+        <p v-if="!ssm" class="text-xs text-muted">
           Uses your ssh setup (keys, agent, <span class="font-mono">~/.ssh/config</span>). Password logins are not supported: use a key.
         </p>
-        <div class="flex items-center gap-1.5">
+        <div v-if="!ssm" class="flex items-center gap-1.5">
           <h3 class="flex-1 text-xs font-semibold text-muted">Hosts in <span class="font-mono font-normal">~/.ssh/config</span></h3>
           <IconButton :icon="RotateCw" label="Reload hosts" size="xs" :disabled="hostsLoading" @click="loadHosts" />
         </div>
+        <template v-if="!ssm">
         <div v-if="hostsLoading && hosts.length === 0" class="flex items-center gap-2 py-1 text-xs text-muted">
           <Spinner :size="13" /> Reading your ssh config…
         </div>
@@ -188,6 +236,7 @@ onMounted(() => void loadHosts())
             </button>
           </li>
         </ul>
+        </template>
       </section>
 
       <!-- Project -->

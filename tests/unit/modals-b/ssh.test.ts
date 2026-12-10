@@ -64,10 +64,43 @@ describe('ssh form validation', () => {
   })
 
   it('converts the form to a connection and back', () => {
-    const input = sshInput({ host: ' prod-web ', port: ' 2222 ', path: '/var/www/shop/', hostPath: ' ', phpBinary: '', name: ' ', production: true })
-    expect(input).toEqual({ host: 'prod-web', port: 2222, path: '/var/www/shop', hostPath: '', phpBinary: '', name: 'prod-web shop', production: true })
+    const input = sshInput({ ...emptySshForm(), host: ' prod-web ', port: ' 2222 ', path: '/var/www/shop/', hostPath: ' ', name: ' ', production: true })
+    expect(input).toEqual({
+      host: 'prod-web',
+      port: 2222,
+      path: '/var/www/shop',
+      hostPath: '',
+      phpBinary: '',
+      name: 'prod-web shop',
+      production: true,
+      aws: undefined,
+      runAs: ''
+    })
     expect(sshInput({ ...emptySshForm(), host: 'x' }).port).toBeUndefined()
     const conn: SshConnection = { id: 'ssh-1', type: 'ssh', name: 'Shop', host: 'prod-web', port: 2222, path: '/srv', createdAt: 1, production: true }
-    expect(sshFormFrom(conn)).toEqual({ host: 'prod-web', port: '2222', path: '/srv', hostPath: '', phpBinary: '', name: 'Shop', production: true })
+    expect(sshFormFrom(conn)).toEqual({ ...emptySshForm(), host: 'prod-web', port: '2222', path: '/srv', name: 'Shop', production: true })
+  })
+
+  it('converts a Session Manager form, without the port', () => {
+    const form = {
+      ...emptySshForm(),
+      via: 'ssm' as const,
+      host: 'StagingWeb01',
+      port: '2222',
+      path: '/var/www/app/current',
+      awsProfile: ' work ',
+      awsRegion: 'us-east-1',
+      awsDocument: 'Shell-AsDeployUser',
+      awsVault: true,
+      runAs: 'www-data'
+    }
+    expect(validateSshForm(form)).toEqual({})
+    const input = sshInput(form)
+    expect(input.port).toBeUndefined()
+    expect(input.aws).toEqual({ profile: 'work', region: 'us-east-1', document: 'Shell-AsDeployUser', vault: true })
+    expect(input.runAs).toBe('www-data')
+    const conn: SshConnection = { id: 'ssh-2', type: 'ssh', createdAt: 1, ...input, name: input.name, host: input.host, path: input.path }
+    expect(sshFormFrom(conn)).toMatchObject({ via: 'ssm', awsProfile: 'work', awsVault: true, runAs: 'www-data', port: '' })
+    expect(Object.keys(validateSshForm({ ...form, awsProfile: '', awsRegion: 'Ireland', runAs: 'www data' })).sort()).toEqual(['awsProfile', 'awsRegion', 'runAs'])
   })
 })

@@ -253,6 +253,22 @@ connection to `php` on the server, in the project path you set. Nothing is insta
 - Local folder: an optional checkout of the same project on this machine, so file links in the output open in your
   editor.
 
+#### Through AWS Session Manager
+
+Pick **AWS Session Manager** at the top of the same form to reach an EC2 instance with `aws ssm start-session`
+instead of ssh. The server needs the SSM agent, and this computer needs the AWS CLI and its Session Manager plugin.
+No SSH key or open port is involved.
+
+- Instance: an instance id (`i-…`) or the value of the instance's Name tag.
+- AWS profile and region: from `~/.aws/config`. Tick **Use aws-vault** to get credentials with `aws-vault exec`; it
+  asks for an MFA code in a dialog.
+- Session document: one that starts the shell as a given user, if your account has one. Empty uses the account's
+  default shell.
+- Run PHP as: a user to switch to with `sudo -n -u`, such as `www-data`.
+
+Each run opens a new session, which takes a few seconds before PHP starts. Stop and timeouts end the session, and
+PHP with it.
+
 ### Production connections
 
 Tick **Production** in a project's connection or PHP settings to mark it as a live system. Its tabs and the footer

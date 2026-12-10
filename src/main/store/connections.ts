@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, isAbsolute, posix, resolve as resolvePath } from 'node:path'
-import type { Connection, ConnectionBase, DockerConnection, LocalConnection, SshConnection } from '../../shared/types'
+import type { Connection, ConnectionBase, DockerConnection, LocalConnection, SshConnection, SsmSettings } from '../../shared/types'
 import {
   cloneJson,
   consoleLogger,
@@ -132,8 +132,48 @@ function sanitizeSshConnection(input: Record<string, unknown>, now: number): Ssh
     if (!isAbsolute(hostPath)) throw new TypeError('Local folder must be absolute')
     conn.hostPath = hostPath
   }
+  if (isPlainObject(input.aws)) {
+    conn.aws = sanitizeSsmSettings(input.aws)
+    delete conn.port
+    const runAs = optionalString(typeof input.runAs === 'string' ? input.runAs.trim() : undefined, 64)
+    if (runAs !== undefined) {
+      if (!UNIX_USER.test(runAs)) throw new TypeError('Run as must be a user name such as www-data')
+      conn.runAs = runAs
+    }
+  }
   copyCommonFields(input, conn)
   return conn
+}
+
+const AWS_PROFILE = /^[A-Za-z0-9_.@+=,-]{1,128}$/
+const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d{1,2}$/
+const SSM_DOCUMENT = /^[A-Za-z0-9_.:/-]{3,256}$/
+const UNIX_USER = /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/
+
+/** Session Manager settings of an SSH connection. Every value becomes an argument of the AWS CLI, never shell text. */
+function sanitizeSsmSettings(input: Record<string, unknown>): SsmSettings {
+  const out: SsmSettings = {}
+  const text = (value: unknown): string | undefined => optionalString(typeof value === 'string' ? value.trim() : undefined, 256)
+  const profile = text(input.profile)
+  if (profile !== undefined) {
+    if (!AWS_PROFILE.test(profile)) throw new TypeError('AWS profile must be a profile name from ~/.aws/config')
+    out.profile = profile
+  }
+  const region = text(input.region)
+  if (region !== undefined) {
+    if (!AWS_REGION.test(region)) throw new TypeError('AWS region must look like us-east-1')
+    out.region = region
+  }
+  const document = text(input.document)
+  if (document !== undefined) {
+    if (!SSM_DOCUMENT.test(document)) throw new TypeError('Session document must be a document name such as AWS-StartInteractiveCommand')
+    out.document = document
+  }
+  if (input.vault === true) {
+    if (!out.profile) throw new TypeError('aws-vault needs an AWS profile')
+    out.vault = true
+  }
+  return out
 }
 
 /** Optional settings shared by every connection type. */

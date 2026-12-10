@@ -48,7 +48,9 @@ function isProduction(tab: TabState): boolean {
 /** Badge tooltip: the project, where it runs and whether it is production ("shop (SSH, production)"). */
 function badgeTitle(tab: TabState): string {
   if (tab.kind !== 'code') return ''
-  const notes = [connections.isDocker(tab.connectionId) ? 'Docker' : connections.isSsh(tab.connectionId) ? 'SSH' : '', isProduction(tab) ? 'production' : '']
+  const conn = connections.byId(tab.connectionId)
+  const where = conn?.type === 'docker' ? 'Docker' : conn?.type === 'ssh' ? (conn.aws ? 'SSM' : 'SSH') : ''
+  const notes = [where, isProduction(tab) ? 'production' : '']
   const extra = notes.filter(Boolean).join(', ')
   return connections.label(tab.connectionId) + (extra ? ` (${extra})` : '')
 }

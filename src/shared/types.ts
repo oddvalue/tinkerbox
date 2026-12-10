@@ -84,6 +84,25 @@ export interface SshConnection extends ConnectionBase {
   path: string
   /** Optional local checkout of the same project, used to open files in the editor; '' => none. */
   hostPath?: string
+  /**
+   * Set to reach the server through AWS Systems Manager Session Manager instead of ssh. `host` is then an EC2
+   * instance id (i-…) or the value of its Name tag, and `port` is not used.
+   */
+  aws?: SsmSettings
+  /** Session Manager only: run PHP as this user (`sudo -n -u`), e.g. the web server's user. Empty => the session's user. */
+  runAs?: string
+}
+
+/** How a Session Manager connection gets its AWS credentials and which session to start. */
+export interface SsmSettings {
+  /** Profile in ~/.aws/config; empty => the AWS CLI's default credentials. */
+  profile?: string
+  /** Region such as us-east-1; empty => the profile's region. */
+  region?: string
+  /** Session document (e.g. one that starts the shell as a given user); empty => the account's default shell. */
+  document?: string
+  /** Get credentials through `aws-vault exec <profile>` (needs a profile). */
+  vault?: boolean
 }
 
 export type Connection = LocalConnection | DockerConnection | SshConnection

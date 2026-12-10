@@ -23,6 +23,11 @@ export interface SpawnSpec {
 export interface StreamOptions {
   /** Written to stdin, which is then closed. */
   input?: string | Buffer
+  /**
+   * Instead of `input`: receives the open stdin once the process started. The caller writes to it and closes it,
+   * for clients that read more than one message (a remote shell that is answered after it prints a prompt).
+   */
+  onStdin?(stdin: NodeJS.WritableStream): void
   /** Wall-clock limit; 0 / undefined => none. */
   timeoutMs?: number
   signal?: AbortSignal
@@ -291,7 +296,8 @@ export function spawnStreaming(spec: SpawnSpec, options: StreamOptions = {}): Pr
     })
 
     if (child.stdin) {
-      if (options.input !== undefined) child.stdin.end(options.input)
+      if (options.onStdin) options.onStdin(child.stdin)
+      else if (options.input !== undefined) child.stdin.end(options.input)
       else child.stdin.end()
     }
   })

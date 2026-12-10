@@ -436,6 +436,21 @@ reuses one connection, so only the first run pays for the handshake. ssh errors 
 login refused, unknown host, unreachable, missing directory or PHP) reject `run()` with an actionable message.
 `ssh:hosts` (`sshConfig.ts`) lists the Host aliases of ~/.ssh/config (following `Include`) for the connection form.
 
+**SSM transport** (`ssmTransport.ts`) runs the `SshConnection`s that have `aws` set, through AWS Systems Manager
+Session Manager: `aws ssm start-session --target <instance> [--document-name <document>]`, with `--profile` and
+`--region` from `aws`, or wrapped in `aws-vault exec <profile> --` when `aws.vault` is set (`TINKERBOX_AWS` and
+`TINKERBOX_AWS_VAULT` override the CLIs). `host` is an instance id, or a Name tag that `ec2 describe-instances`
+turns into one (cached for 10 minutes). The session is a shell on a pseudo-terminal, so the bundle cannot simply go
+to stdin: the transport types one line that replaces the shell with a `sh` wrapper, which sets the terminal to raw
+mode (no echo, no line editing, no CRLF), changes into `path` and prints a ready line. Only then does the transport
+send the bundle, and the wrapper pipes exactly that many bytes (`head -c`) into PHP, run through `sudo -n -u <runAs>`
+when `runAs` is set. PHP's stderr goes to a temporary file that the wrapper prints after PHP's exit code. The ready,
+end and done lines carry a nonce that never appears whole in the typed line, so neither the echo nor user output can
+be taken for them (`SsmSessionOutput`). stdin stays open until the done line, because the Session Manager plugin
+ends the session when its input ends; `spawnStreaming` hands it over through `onStdin`. Stopping a run calls `aws
+ssm terminate-session`, and the server's hang-up stops the wrapper's process group. AWS errors (plugin missing,
+credentials, access denied, agent not connected) reject `run()` with an actionable message.
+
 Any connection can be marked `production`: the renderer shows it in red and asks before each run it starts; background
 data modes (autocompletion, panels, logs) run without asking.
 

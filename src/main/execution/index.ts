@@ -64,7 +64,7 @@ const membersCache = new PromiseCache<ClassMembers | null>(CACHE_TTL_MS)
 
 /** Cache key: connection id + a hash of everything that changes where/how the code runs. */
 function cacheKey(conn: Connection): string {
-  const target = conn.type === 'docker' ? [conn.container, conn.user ?? ''] : conn.type === 'ssh' ? [conn.host, conn.port ?? 0] : []
+  const target = conn.type === 'docker' ? [conn.container, conn.user ?? ''] : conn.type === 'ssh' ? [conn.host, conn.port ?? 0, conn.runAs ?? '', JSON.stringify(conn.aws ?? null)] : []
   const relevant = [conn.type, conn.path, conn.phpBinary ?? '', conn.driver ?? '', ...target]
   return `${conn.id}|${createHash('sha1').update(JSON.stringify(relevant)).digest('hex')}`
 }

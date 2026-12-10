@@ -38,7 +38,8 @@ const production = computed(() => !!tab.value && connections.isProduction(tab.va
 const remoteTitle = computed(() => {
   const conn = remote.value
   if (!conn) return ''
-  return conn.type === 'docker' ? `Runs in the Docker container ${conn.container} (click to edit)` : `Runs on ${conn.host} over SSH (click to edit)`
+  if (conn.type === 'docker') return `Runs in the Docker container ${conn.container} (click to edit)`
+  return `Runs on ${conn.host} over ${conn.aws ? 'AWS Session Manager' : 'SSH'} (click to edit)`
 })
 
 const driver = computed(() => result.value?.driver ?? env.value?.driver ?? null)
@@ -153,7 +154,7 @@ function openPhp(): void {
           @click="ui.openModal(remote.type, { connectionId: remote.id })"
         >
           <template v-if="remote.type === 'docker'"><Container :size="13" /> Docker</template>
-          <template v-else><Server :size="13" /> SSH</template>
+          <template v-else><Server :size="13" /> {{ remote.aws ? 'SSM' : 'SSH' }}</template>
         </button>
       </template>
       <template v-if="production">
